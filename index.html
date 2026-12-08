@@ -137,8 +137,6 @@
       background: var(--dashboard-edge);
     }
 
-    .report-frame.is-loading iframe { visibility: hidden; }
-
     .report-status {
       position: absolute;
       z-index: 1;
@@ -190,12 +188,12 @@
     <div class="header-actions">
       <div class="zoom-controls" role="group" aria-label="Report zoom">
         <button id="zoom-out" type="button" title="Zoom out (−)" aria-label="Zoom out">−</button>
-        <input id="zoom-slider" type="range" min="50" max="200" step="10" value="200"
+        <input id="zoom-slider" type="range" min="50" max="200" step="10" value="100"
                title="Zoom from 50% to 200%" aria-label="Report zoom percentage">
         <button id="zoom-in" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <output id="zoom-value" for="zoom-slider" aria-label="Current report zoom">200%</output>
-        <button id="zoom-fit" type="button" title="Fit at 200% zoom (0)"
-                aria-label="Fit report at 200 percent" aria-pressed="true">Fit</button>
+        <output id="zoom-value" for="zoom-slider" aria-label="Current report zoom">100%</output>
+        <button id="zoom-fit" type="button" title="Fit the report to the window (0)"
+                aria-label="Fit report to the window" aria-pressed="true">Fit</button>
         <button id="zoom-100" type="button" title="Set zoom to 100% of the fitted size"
                 aria-label="Set zoom to 100 percent" aria-pressed="false">100%</button>
         <button id="report-refresh" type="button" title="Reload the dashboard and reset zoom to Fit">Refresh</button>
@@ -211,7 +209,7 @@
       <div class="report-space">
         <div class="report-frame">
           <iframe title="HealthScope" src="https://app.powerbi.com/view?r=eyJrIjoiNGE2NjdkYjUtYTMwZC00MzhkLWIwZjktZDhhMjljYzVjOWI2IiwidCI6ImNkY2JiMGUyLTlmZWEtNGY1NC04NjcwLTY3MjcwNzc5N2FkYSIsImMiOjEwfQ%3D%3D" allowfullscreen></iframe>
-          <p class="report-status" role="status"></p>
+          <p class="report-status" role="status">Loading dashboard…</p>
         </div>
       </div>
     </div>
@@ -219,7 +217,6 @@
   <script>
     const viewport = document.querySelector('.report-viewport');
     const frame = document.querySelector('.report-frame');
-    const iframe = frame.querySelector('iframe');
     const slider = document.getElementById('zoom-slider');
     const output = document.getElementById('zoom-value');
     const zoomOut = document.getElementById('zoom-out');
@@ -228,59 +225,24 @@
     const normal = document.getElementById('zoom-100');
     const refresh = document.getElementById('report-refresh');
     const reportStatus = frame.querySelector('.report-status');
-    const embedUrl = new URL(iframe.src);
     const storageKey = 'healthscope-report-zoom';
     const canvas = { width: 1920, height: 1904 };
     const min = Number(slider.min);
     const max = Number(slider.max);
     const step = Number(slider.step);
-    const fitZoom = 200;
+    const fitZoom = 100;
     let zoom = fitZoom;
     let fitting = true;
-    let loadTimer;
-    let loading = false;
-    let retried = false;
-    let navigation = 0;
+    const statusTimer = setTimeout(() => {
+      reportStatus.textContent = 'The dashboard is taking longer than expected. You can press Refresh to retry.';
+    }, 15000);
 
-    function finishLoading(message = '') {
-      clearTimeout(loadTimer);
-      loading = false;
-      refresh.disabled = false;
-      frame.classList.remove('is-loading');
-      reportStatus.textContent = message;
-    }
-
-    function startLoading(message, navigate) {
-      clearTimeout(loadTimer);
-      loading = true;
-      refresh.disabled = true;
-      frame.classList.add('is-loading');
-      reportStatus.textContent = message;
-      loadTimer = setTimeout(retryLoading, 15000);
-
-      if (navigate) {
-        const url = new URL(embedUrl);
-        url.searchParams.set('_refresh', `${Date.now()}-${++navigation}`);
-        iframe.src = url.href;
-      }
-    }
-
-    function retryLoading() {
-      if (!loading) return;
-      if (retried) {
-        finishLoading('The dashboard took too long to load. Press Refresh to try again.');
-        return;
-      }
-      retried = true;
-      setZoom(fitZoom, true);
-      startLoading('Reloading dashboard…', true);
-    }
-
-    iframe.addEventListener('load', () => {
-      if (loading) finishLoading();
-    });
-    iframe.addEventListener('error', retryLoading);
-    startLoading('Loading dashboard…', false);
+    // This clears the browser-loading notice. An iframe load cannot certify
+    // that the separate Power BI application has finished rendering.
+    window.addEventListener('load', () => {
+      clearTimeout(statusTimer);
+      reportStatus.textContent = '';
+    }, { once: true });
 
     function sizeReport() {
       // Measure the outer viewport so a newly visible scrollbar does not change the Fit scale.
@@ -326,9 +288,10 @@
     fit.addEventListener('click', () => setZoom(fitZoom, true));
     normal.addEventListener('click', () => setZoom(100));
     refresh.addEventListener('click', () => {
-      retried = false;
       setZoom(fitZoom, true);
-      startLoading('Reloading dashboard…', true);
+      // A fresh host document starts the embed again with the original URL.
+      // Keep the current report visible until the browser begins navigation.
+      window.location.reload();
     });
 
     document.addEventListener('keydown', event => {
