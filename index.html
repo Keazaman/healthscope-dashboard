@@ -119,6 +119,8 @@
       height: max(100%, var(--report-height));
     }
 
+    .report-viewport.is-zoomed .report-space { place-items: start; }
+
     .report-frame {
       position: relative;
       overflow: hidden;
@@ -188,12 +190,12 @@
     <div class="header-actions">
       <div class="zoom-controls" role="group" aria-label="Report zoom">
         <button id="zoom-out" type="button" title="Zoom out (−)" aria-label="Zoom out">−</button>
-        <input id="zoom-slider" type="range" min="50" max="200" step="10" value="100"
+        <input id="zoom-slider" type="range" min="50" max="200" step="10" value="200"
                title="Zoom from 50% to 200%" aria-label="Report zoom percentage">
         <button id="zoom-in" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <output id="zoom-value" for="zoom-slider" aria-label="Current report zoom">100%</output>
-        <button id="zoom-fit" type="button" title="Fit the report to the window (0)"
-                aria-label="Fit report to the window" aria-pressed="true">Fit</button>
+        <output id="zoom-value" for="zoom-slider" aria-label="Current report zoom">200%</output>
+        <button id="zoom-fit" type="button" title="Fit at 200% zoom (0)"
+                aria-label="Fit report at 200 percent" aria-pressed="true">Fit</button>
         <button id="zoom-100" type="button" title="Set zoom to 100% of the fitted size"
                 aria-label="Set zoom to 100 percent" aria-pressed="false">100%</button>
         <button id="report-refresh" type="button" title="Reload the dashboard and reset zoom to Fit">Refresh</button>
@@ -215,6 +217,7 @@
     </div>
   </main>
   <script>
+    const DEFAULT_ZOOM = 200;
     const viewport = document.querySelector('.report-viewport');
     const frame = document.querySelector('.report-frame');
     const slider = document.getElementById('zoom-slider');
@@ -225,13 +228,11 @@
     const normal = document.getElementById('zoom-100');
     const refresh = document.getElementById('report-refresh');
     const reportStatus = frame.querySelector('.report-status');
-    const storageKey = 'healthscope-report-zoom';
     const canvas = { width: 1920, height: 1904 };
     const min = Number(slider.min);
     const max = Number(slider.max);
     const step = Number(slider.step);
-    const fitZoom = 100;
-    let zoom = fitZoom;
+    let zoom = DEFAULT_ZOOM;
     let fitting = true;
     const statusTimer = setTimeout(() => {
       reportStatus.textContent = 'The dashboard is taking longer than expected. You can press Refresh to retry.';
@@ -261,34 +262,22 @@
       zoomIn.disabled = zoom === max;
       fit.setAttribute('aria-pressed', String(fitting));
       normal.setAttribute('aria-pressed', String(!fitting && zoom === 100));
+      viewport.classList.toggle('is-zoomed', zoom > 100);
       sizeReport();
       if (fitting) viewport.scrollTo(0, 0);
-
-      try {
-        localStorage.setItem(storageKey, fitting ? 'fit' : String(zoom));
-      } catch {
-        // The controls still work when storage is unavailable.
-      }
     }
 
-    let saved = 'fit';
-    try {
-      saved = localStorage.getItem(storageKey) || 'fit';
-    } catch {
-      // Keep the default Fit mode.
-    }
-    const savedZoom = Number(saved);
-    const restoreFit = saved === 'fit' || !Number.isFinite(savedZoom) || savedZoom < min || savedZoom > max;
-    setZoom(restoreFit ? fitZoom : savedZoom, restoreFit);
+    history.scrollRestoration = 'manual';
+    setZoom(DEFAULT_ZOOM, true);
     new ResizeObserver(sizeReport).observe(viewport);
 
     slider.addEventListener('input', () => setZoom(Number(slider.value)));
     zoomOut.addEventListener('click', () => setZoom(zoom - step));
     zoomIn.addEventListener('click', () => setZoom(zoom + step));
-    fit.addEventListener('click', () => setZoom(fitZoom, true));
+    fit.addEventListener('click', () => setZoom(DEFAULT_ZOOM, true));
     normal.addEventListener('click', () => setZoom(100));
     refresh.addEventListener('click', () => {
-      setZoom(fitZoom, true);
+      setZoom(DEFAULT_ZOOM, true);
       // A fresh host document starts the embed again with the original URL.
       // Keep the current report visible until the browser begins navigation.
       window.location.reload();
@@ -298,7 +287,7 @@
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === '+') setZoom(zoom + step);
       else if (event.key === '-') setZoom(zoom - step);
-      else if (event.key === '0') setZoom(fitZoom, true);
+      else if (event.key === '0') setZoom(DEFAULT_ZOOM, true);
       else return;
       event.preventDefault();
     });
